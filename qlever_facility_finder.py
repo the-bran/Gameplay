@@ -1685,7 +1685,7 @@ def expand_to_rows(entries, sport_config, category_name, sport_choice):
     # outdoor courts found via OSM). Volleyball 18U goes in Secondary
     # Sports. Skipped for PUBLIC PARKS & RECREATION since those are
     # outdoor courts. Does not affect any other sport.
-    
+
     if (sport_choice == "Basketball"
             and category_name != "PUBLIC PARKS & RECREATION"
             and category_name != "ELEMENTARY SCHOOLS"
@@ -1763,6 +1763,10 @@ def build_excel(categories, sport_config, sport_choice, city):
     link_font = Font(name="Arial", size=10, color="1155CC", underline="single")
     alt_fill = PatternFill("solid", fgColor="F2F2F2")
     for section in section_order:
+        val = sport_choice.split(" / ")[0] 
+        if(section == "ELEMENTARY SCHOOLS" and (val == "Volleyball" or val == "Tennis")): #exclude volleyball and tennis at elemetry school
+            #print(sport_choice.split(" / ")[0])
+            continue 
         entries = categories.get(section, [])
         if not entries:
             continue
