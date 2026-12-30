@@ -1,2 +1,2 @@
 @echo off
-pip install requests pandas streamlit python-dotenv numpy
+py -m pip install requests pandas streamlit python-dotenv numpy
