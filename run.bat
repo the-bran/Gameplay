@@ -1,3 +1,3 @@
 @echo off
 cd /d "%~dp0"
-python -m streamlit run q_lever.py  
+py -m streamlit run qlever_facility_finder.py
