@@ -43,7 +43,6 @@ Improvements over qlever_facility_finder.py:
 Same input/output schema as qlever_facility_finder.py.
 """
 
-
 import re
 import time
 import math
@@ -58,7 +57,6 @@ import requests
 import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
-import numpy as np
 
 load_dotenv()
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -428,8 +426,10 @@ def _nominatim_request(path, params, timeout=20, max_attempts=4):
     for attempt in range(max_attempts):
         resp = None
         try:
+            #print(base, path, params)
             resp = requests.get(f"{base}{path}", params,
                                 headers=HEADERS, timeout=timeout)
+            #print(resp)
             if resp.status_code in (429, 503):
                 last_error = f"Nominatim HTTP {resp.status_code}"
                 time.sleep(2 ** (attempt + 1))
@@ -775,7 +775,6 @@ def _resolve_sport_choice(sport_config):
             return k
     return ""
 
-
 def fetch_overpass(bbox, sport_config, overpass_url, status_callback,
                     is_local=False, use_cache=True):
     """Fetch facilities via Qlever SPARQL (Overpass replacement)."""
@@ -971,7 +970,6 @@ def fetch_nces_schools(target_city, target_state, bbox, status_callback,
             "nces_level": r.get("school_level", ""),
             "length_ft": None,
             "width_ft": None,
-            #"county": county
         })
     status_callback(f"  NCES matched: {len(matched)} schools in {target_city}")
     return matched
@@ -1023,69 +1021,11 @@ def is_too_small(entry, sport_config):
 
     return False
 
-def dedupelicate_second_pass(data):
-    #todo here compare the street adress of all fiels and exclude feilds that match in type and street address across the databases
-
-    #step 1: itterate to find all feilds of a type at an address
-    #step 2: compare to see which source has more, keep the one with more, discard the one with less
-    #step 3: add the remaining items to dedupded
-    #step 4: remove existing de-dupe implementiation
-    
-    data_df = pd.DataFrame(data)
-    data_df['index'] = range(len(data_df))
-    temp = []
-    for i in data_df['child_pitches']:
-        try:
-            temp.append(len(i))
-        except:
-            temp.append(1)
-    data_df['child_pitches'] = temp
-    
-    data_df_filtered = data_df.sort_values('child_pitches', ascending=False)
-    print(data_df_filtered.size)
-    data_df_filtered = data_df.drop_duplicates('address')
-    print(data_df_filtered.size)
-    # 5. Combine the results into a single final DataFrame
-    index = data_df_filtered['index'].tolist()
-    
-    deduped = [data[i] for i in index]  
-    #print(deduped)
-
-    return deduped
-    
-
-    """
-    data_OSM = data_df[~split_cond]
-    data_NCES = data_df[split_cond]
-    
-    data_OSM_counts = data_OSM.groupby("address").size().reset_index(name="count1")
-    data_NCES_counts = data_NCES.groupby("address").size().reset_index(name="count2")
-
-
-    # 2. Merge the counts to compare sizes side-by-side
-    size_comparison = pd.merge(data_OSM_counts, data_NCES_counts, on="address", how="outer").fillna(0)
-
-    # 3. Identify which groups are larger in df1 vs df2
-    df1_larger_groups = size_comparison[size_comparison["count1"] >= size_comparison["count2"]]["address"]
-    df2_larger_groups = size_comparison[size_comparison["count2"] > size_comparison["count1"]]["address"]
-
-    # 4. Filter both DataFrames to keep only their winning groups
-    data_OSM_filtered = data_OSM[data_OSM["address"].isin(df1_larger_groups)]
-    data_NCES_filtered = data_NCES[data_NCES["address"].isin(df2_larger_groups)]
-
-    """
-
-
 def merge_and_deduplicate(all_sources, sport_config, status_callback):
-    #error here
-    #not sure how to fix yet
     status_callback(f"Total raw entries: {len(all_sources)}")
 
     coord_seen = set()
     deduped = []
-
-
-    # A DUPE IS DEFINED AS HAVEING THE SAME LAT LON, WITHIN 5 DIGITS    
     for entry in all_sources:
         if entry.get("lat") and entry.get("lon"):
             ck = (round(entry["lat"], 5), round(entry["lon"], 5))
@@ -1093,29 +1033,6 @@ def merge_and_deduplicate(all_sources, sport_config, status_callback):
                 continue
             coord_seen.add(ck)
         deduped.append(entry)
-
-    dupe_index = []
-    #print(deduped)
-    for entry_index in range(len(deduped)-1):
-        if entry_index in dupe_index:
-            continue
-        lat, lon = deduped[entry_index]['lat'], deduped[entry_index]['lon']
-        for coord_index in range(entry_index+1, len(deduped)):
-            lat2, lon2 = deduped[coord_index]['lat'], deduped[coord_index]['lon']
-            #print(haversine(lat, lon, lat2, lon2)<= 1)
-            if haversine(lat, lon, lat2, lon2) <= 20:
-                print(coord_index)
-                dupe_index.append(coord_index) 
-    
-    #print(dupe_index)
-    x=np.array(deduped)
-    mask=np.full(len(deduped),True,dtype=bool)
-    mask[dupe_index]=False
-    y=x[mask].tolist()
-    print(mask)
-    deduped = y
-
-    
     status_callback(f"After coord dedup: {len(deduped)}")
 
     confirmed = []
@@ -1288,7 +1205,6 @@ def _reverse_geocode_one(entry, target_city, nominatim_url=None,
     tags = entry.get("tags", {})
     street = tags.get("addr:street", "")
     number = tags.get("addr:housenumber", "")
-    """
     if street:
         city = tags.get("addr:city", target_city)
         state_tag = tags.get("addr:state", "")
@@ -1300,15 +1216,7 @@ def _reverse_geocode_one(entry, target_city, nominatim_url=None,
         entry["address"] = f"{street_line}, {loc_line}".strip(", ")
         entry["verified_city"] = city.lower()
         entry["zipcode"] = postcode_tag
-
-        params = {"lat": entry["lat"], "lon": entry["lon"], "lang": "en"}
-        params["format"] = "json"
-        data2 = _nominatim_request("/reverse?", params, timeout=20)
-        county = data2[0]["address"]["county"]
-        entry["county"] = county
-
-        return entry, "osm_tags"  
-    """
+        return entry, "osm_tags"
 
     lat_r = round(entry["lat"], 5)
     lon_r = round(entry["lon"], 5)
@@ -1320,7 +1228,6 @@ def _reverse_geocode_one(entry, target_city, nominatim_url=None,
                 target_city, target_state, lat=entry["lat"], lon=entry["lon"])
             entry["verified_city"] = cached.get("verified_city", "")
             entry["zipcode"] = cached.get("zipcode", "")
-            entry["county"] = cached.get("county", "")
             return entry, "cached"
 
     last_err = None
@@ -1337,20 +1244,12 @@ def _reverse_geocode_one(entry, target_city, nominatim_url=None,
             city = props.get("city", "") or props.get("town", "") or props.get("village", "")
             postcode = props.get("postcode", "")
             state = props.get("state", "")
-            county = props.get("county", "")
-            if(postcode == "" or county == "" or county == None):
+            if(postcode == ""):
                 params["format"] = "json"
                 data2 = _nominatim_request("/reverse?", params, timeout=20)
                 postcode = data2[0]["address"]["postcode"]
-                try:
-                    county = data2[0]["address"]["county"]
-                except Exception as e:
-                    county = "fallback"
-            county.replace("county", "").lstrip()
-
             entry["verified_city"] = city.lower() if city else ""
             entry["zipcode"] = postcode
-            entry["county"] = county
             display_city = city if city else target_city
             state_abbr = state[:2].upper() if state else (
                 target_state[:2].upper() if target_state else "")
@@ -1367,11 +1266,10 @@ def _reverse_geocode_one(entry, target_city, nominatim_url=None,
                     "address": entry["address"],
                     "verified_city": entry["verified_city"],
                     "zipcode": entry["zipcode"],
-                    "county":  entry["county"]
                 })
             return entry, "api"
         except Exception as e:
-            traceback.print_exc()
+            print(e)
             last_err = e
             if attempt < retries:
                 time.sleep(0.8 * (attempt + 1))
@@ -1409,7 +1307,6 @@ def reverse_geocode_all(entries, target_city, status_callback,
                     target_city, target_state, lat=entry["lat"], lon=entry["lon"])
                 entry["verified_city"] = cached.get("verified_city", "")
                 entry["zipcode"] = cached.get("zipcode", "")
-                entry["county"] = cached.get("county", "")
                 cache_count += 1
                 continue
         api_needed.append(entry)
@@ -1610,6 +1507,7 @@ def expand_to_rows(entries, sport_config, category_name, sport_choice):
                   "gym" in name_lower)
 
         zipcode = entry.get("zipcode") or _parse_zip_from_address(entry.get("address", ""))
+
         def _desc(sport_str):   
             d = label
             if "softball" in sport_str and "baseball" in sport_str and "both" in variants:
@@ -1643,9 +1541,7 @@ def expand_to_rows(entries, sport_config, category_name, sport_choice):
                 "secondary_sport": secondary_sport,
                 "category": category_name,
                 "zipcode": zipcode,
-                "county": entry.get("county", "") or "err",
                 "google_earth_url": f"https://earth.google.com/web/@{lat},{lon},50a,300d,35y,0h,0t,0r",
-                #"categorie": 
             }
 
         if num <= 1 and not children:
@@ -1685,11 +1581,8 @@ def expand_to_rows(entries, sport_config, category_name, sport_choice):
     # outdoor courts found via OSM). Volleyball 18U goes in Secondary
     # Sports. Skipped for PUBLIC PARKS & RECREATION since those are
     # outdoor courts. Does not affect any other sport.
-
     if (sport_choice == "Basketball"
-            and category_name != "PUBLIC PARKS & RECREATION"
-            and category_name != "ELEMENTARY SCHOOLS"
-            and category_name != "OTHER FACILITIES"):
+            and category_name != "PUBLIC PARKS & RECREATION"):
         seen = set()
         for entry in entries:
             key = entry.get("name", "")
@@ -1700,6 +1593,7 @@ def expand_to_rows(entries, sport_config, category_name, sport_choice):
                             entry["lat"], entry["lon"])
             gym_row["secondary_sport"] = "Volleyball 18U"
             rows.append(gym_row)
+    #print(rows)
     return rows
 
 def build_excel(categories, sport_config, sport_choice, city):
@@ -1762,11 +1656,8 @@ def build_excel(categories, sport_config, sport_choice, city):
     total = 0
     link_font = Font(name="Arial", size=10, color="1155CC", underline="single")
     alt_fill = PatternFill("solid", fgColor="F2F2F2")
+    #print(sport_config)
     for section in section_order:
-        val = sport_choice.split(" / ")[0] 
-        if(section == "ELEMENTARY SCHOOLS" and (val == "Volleyball" or val == "Tennis")): #exclude volleyball and tennis at elemetry school
-            #print(sport_choice.split(" / ")[0])
-            continue 
         entries = categories.get(section, [])
         if not entries:
             continue
@@ -1902,16 +1793,12 @@ def _run_single_job(city, county, state, sport_choice, overpass_url, use_cache,
                              use_cache=use_cache, target_state=state)
         filtered, _ = filter_wrong_city(merged, city, state, bbox, _log,
                                           use_cache=use_cache)
-        
-        filtered = dedupelicate_second_pass(filtered)
-
         if not filtered:
             with log_lock:
                 status_callback(f"{job_tag} 0 after city filter")
-            return sport_choice, {}, 0, None    
+            return sport_choice, {}, 0, None
 
         categories = categorize(filtered, sport_config, _log)
-        
         total = sum(len(v) for v in categories.values())
         with log_lock:
             status_callback(f"{job_tag} ✅ {total} facilities")
@@ -1923,6 +1810,7 @@ def _run_single_job(city, county, state, sport_choice, overpass_url, use_cache,
         return sport_choice, None, 0, f"{job_tag} {e}\n{tb}"
 
 def _build_city_workbook(city, sport_results):
+    #print(type(sport_results),type(city))
     master = Workbook()
     master.remove(master.active)
     
@@ -2019,12 +1907,10 @@ def run_batch(rows, sports_selected, overpass_url, use_cache, max_workers,
             city, sport = futures[fut]
             try:
                 sp, cats, total, err = fut.result()
-
                 if err:
                     errors.append(err)
                 if cats is not None:
                     results[city][sp] = (cats, total)
-
             except Exception as e:
                 errors.append(f"[{city}/{sport}] worker crashed: {e}")
             done += 1
@@ -2057,7 +1943,7 @@ def _build_zip(per_city_results, status_callback):
     return buf, cities_with_data, grand_total
 
 
-def build_json(sport_results, city, state):
+def build_json(sport_results, city, county, state):
     # I need to recover
     # FacilityName FacilityCity FacilityCounty FieldName Length Width BaseballLength BaseballWidth FieldType Latitude Longitude ImageLink
     # the other feilds in the JSON are either going to be blank or are unknowable without data we do not have access to here
@@ -2095,10 +1981,11 @@ def build_json(sport_results, city, state):
             
             try:
                 output_frame = pd.concat([output_frame, df], ignore_index=True)
-                
+                #print(output_frame)
             except:
                 output_frame = df
     output_frame['city'] = city
+    output_frame['county'] = county
     output_frame['state'] = state
     output_frame.to_json('data.json', orient='records', indent=4)
     return output_frame
@@ -2196,7 +2083,7 @@ def main():
             )
             elapsed = time.time() - t0
             sport_results = per_city_results.get(row["city"], {})
-            build_json(sport_results, row['city'], row['state'])
+            build_json(sport_results, row['city'], row['county'], row['state'])
             wb_buf, n = _build_city_workbook(row["city"], sport_results) \
                 if sport_results else (None, 0)
             status.update(
